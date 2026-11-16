@@ -1,7 +1,7 @@
 # Homegrown SC
 
-An interactive map of 431 independent farms, garden and farm suppliers, farmers
-markets and community growing sites across South Carolina.
+An interactive map of independent farms, garden and farm suppliers, farmers markets,
+community growing sites, and local butchers and meat markets across South Carolina.
 
 The whole site is `index.html` plus the photos in `img/`. It needs no build step,
 loads nothing from other sites, and runs under a strict Content-Security-Policy.
@@ -13,6 +13,12 @@ the SC Department of Agriculture, the Clemson Area Food Exchange, and each busin
 own website. Street addresses were matched with the US Census Geocoder and every pin
 was tested against US Census county boundaries (`cb_2025_us_county_500k`). Researched
 29 September 2026.
+
+Butchers and meat markets come from a separate research list, built 30 October 2026
+from the shops' own websites, SC Department of Agriculture lists and local
+directories. Their street addresses were matched with the US Census Geocoder and their
+pins tested against the same county boundaries; a shop whose address could not be
+matched sits near its town as a hollow ring.
 
 A listing is not proof a place is open today. Call ahead, and please respect private
 farms and homes.
