@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8A+MpAA088sWJhM8YqQVIhFNroJOgMKc9JkJehPHhkU='; style-src 'unsafe-inline'; font-src data:; img-src data: 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TiubKs3uG+Xf8cSMCQ2RYkxmZ7iHSiDLccRzWPcU9oM='; style-src 'unsafe-inline'; font-src data:; img-src data: 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Map of independent, family and small farms, garden suppliers, farmers markets and community growing sites across South Carolina.">
 <title>Homegrown SC</title>
@@ -427,25 +427,32 @@ var anim=null;
 function flyTo(k,tx,ty){if(anim)cancelAnimationFrame(anim);if(RM.matches){S.k=k;S.tx=tx;S.ty=ty;setCam();return}
   var k0=S.k,x0=S.tx,y0=S.ty,t0=performance.now(),dur=460;
   function step(t){var u=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-u,3);
-    S.k=k0*Math.pow(k/k0,e);S.tx=x0+(tx-x0)*e;S.ty=y0+(ty-y0)*e;setCam();if(u<1)anim=requestAnimationFrame(step);else anim=null}
+    S.k=k0*Math.pow(k/k0,e);S.tx=x0+(tx-x0)*e;S.ty=y0+(ty-y0)*e;markZoom();setCam();if(u<1)anim=requestAnimationFrame(step);else anim=null}
   anim=requestAnimationFrame(step)}
 function fitBox(b,pad,maxK,side){var w=b[2]-b[0],hh=b[3]-b[1];if(!(isFinite(w)&&isFinite(hh)))return;
   w=Math.max(w,6);hh=Math.max(hh,6);pad=pad==null?.16:pad;
   var vis=visibleBox();var k=clampK(Math.min(vis.w/(w*(1+pad*2)),vis.h/(hh*(1+pad*2)),maxK||18));
   var cx=b[0]+(b[2]-b[0])/2,cy=b[1]+(b[3]-b[1])/2;
   flyTo(k,vis.cx-k*cx,vis.cy-k*cy)}
-function viewScale(){var r=svg.getBoundingClientRect();return Math.max(D.w/r.width,D.h/r.height)}
+/* sizes are remembered and refreshed only when they can change (window resize, side panel,
+   drawer height), because each fresh read forces a layout of every node: 3 per pinch move */
+var geo={r:null,d:null};
+function svgRect(){return geo.r||(geo.r=svg.getBoundingClientRect())}
+function drawerDims(){return geo.d||(geo.d=[drawer.offsetWidth,drawer.offsetHeight])}
+function forgetGeo(){geo.r=null;geo.d=null}
+if(window.ResizeObserver){var ro=new ResizeObserver(forgetGeo);ro.observe(svg);ro.observe(drawer)}
+function viewScale(){var r=svgRect();return Math.max(D.w/r.width,D.h/r.height)}
 function visibleBox(){/* the part of the viewBox not covered by the drawer, in viewBox units */
-  var r=svg.getBoundingClientRect(),sc=viewScale(),ox=(r.width-D.w/sc)/2,oy=(r.height-D.h/sc)/2;
+  var r=svgRect(),sc=viewScale(),ox=(r.width-D.w/sc)/2,oy=(r.height-D.h/sc)/2;
   var left=0,right=r.width,top=0,bottom=r.height;
   /* offsetWidth/offsetHeight ignore the slide-in transform, so this is right mid-animation */
-  if(drawer.classList.contains("on")){var dw=drawer.offsetWidth,dh=drawer.offsetHeight;
+  if(drawer.classList.contains("on")){var dd=drawerDims(),dw=dd[0],dh=dd[1];
     if(dw<r.width*.9)right=Math.max(r.width*.35,r.width-dw);else bottom=Math.max(r.height*.06,r.height-dh)}
   var x0=(left-ox)*sc,x1=(right-ox)*sc,y0=(top-oy)*sc,y1=(bottom-oy)*sc;
   return {w:x1-x0,h:y1-y0,cx:(x0+x1)/2,cy:(y0+y1)/2}}
-function zoomAt(f,cx,cy){var k2=clampK(S.k*f),q=k2/S.k;S.tx=cx-q*(cx-S.tx);S.ty=cy-q*(cy-S.ty);S.k=k2;
+function zoomAt(f,cx,cy){var k2=clampK(S.k*f),q=k2/S.k;S.tx=cx-q*(cx-S.tx);S.ty=cy-q*(cy-S.ty);S.k=k2;markZoom();
   if(k2<=minK()*1.0001){var v=visibleBox();S.tx=v.cx-k2*D.w/2;S.ty=v.cy-k2*D.h/2}setCam()}
-function svgPoint(x,y){var r=svg.getBoundingClientRect(),sc=viewScale(),ox=(r.width-D.w/sc)/2,oy=(r.height-D.h/sc)/2;return [(x-r.left-ox)*sc,(y-r.top-oy)*sc]}
+function svgPoint(x,y){var r=svgRect(),sc=viewScale(),ox=(r.width-D.w/sc)/2,oy=(r.height-D.h/sc)/2;return [(x-r.left-ox)*sc,(y-r.top-oy)*sc]}
 function home(){var b=[0,0,D.w,D.h];fitBox(b,.02,1.4)}
 $("zin").addEventListener("click",function(){var v=visibleBox();zoomAt(1.6,v.cx,v.cy)});
 $("zout").addEventListener("click",function(){var v=visibleBox();zoomAt(1/1.6,v.cx,v.cy)});
@@ -458,21 +465,39 @@ svg.addEventListener("wheel",function(ev){ev.preventDefault();var p=svgPoint(ev.
    20px at 4x, capped near 26px at street level, so the state's shape stays readable. */
 var raf=null;function render(){if(raf)return;raf=requestAnimationFrame(draw)}
 function nodeScale(k){return Math.min(2.3,Math.max(.3,.45*k))}
-function draw(){raf=null;var k=S.k,tx=S.tx,ty=S.ty;
-  var vs=viewScaleSafe();
-  D.counties.forEach(function(c){c.lbl.style.display=k>=2.1?"":"none";c.lbl.style.fontSize=(12*vs/k)+"px";c.lbl.style.strokeWidth=(3*vs/k)+"px"});
-  var vis=new Set(visible);D.places.forEach(function(p){if(!vis.has(p))p.el.style.display="none"});
-  var sc=vs*nodeScale(k),ms=" scale("+sc.toFixed(3)+")",L=layout(k,sc);
-  visible.forEach(function(p){var o=L[p.id];p.X=tx+o[0];p.Y=ty+o[1];p.el.style.display="";
-    p.el.setAttribute("transform","translate("+p.X.toFixed(1)+" "+p.Y.toFixed(1)+")"+ms)});
-  if(S.sel&&BYID[S.sel])gM.appendChild(BYID[S.sel].el)}
+/* ---------- speed: pans and zoom gestures never re-run the spacing ----------
+   A pan moves only the node layer (one transform on gM). While a pinch, wheel or zoom
+   animation is running (S.zooming), nodes keep the last computed spacing and the whole
+   node layer is scaled by one transform (node size is 0.45*k, so between its limits this is
+   exact); the full spacing runs once, ZOOM_QUIET ms after the zoom
+   stops (and not before a pinch ends). The selected node is pinned in that last layout,
+   so it stays exactly on its location throughout. Measured 2026-12-06 at 4x CPU on a
+   390px phone: pinch p95 364 ms per frame before this. */
+var ZOOM_QUIET=160,zt=null;S.zooming=false;
+function markZoom(){S.zooming=true;clearTimeout(zt);zt=setTimeout(function quiet(){if(pinch){zt=setTimeout(quiet,ZOOM_QUIET);return}S.zooming=false;render()},ZOOM_QUIET)}
+var drawn={k:NaN,sc:NaN,ver:-1,sel:null},lblK=NaN;
+function draw(){raf=null;var k=S.k,tx=S.tx,ty=S.ty,i,p;
+  var vs=viewScaleSafe(),sel=S.sel||"";
+  if(k!==lblK&&!S.zooming){lblK=k;D.counties.forEach(function(c){c.lbl.style.display=k>=2.1?"":"none";c.lbl.style.fontSize=(12*vs/k)+"px";c.lbl.style.strokeWidth=(3*vs/k)+"px"})}
+  var sc=vs*nodeScale(k),approx=!!(S.zooming&&base.val&&base.ver===layoutVer&&base.sel===sel);
+  /* approx: nodes stay as last fully laid out (at base.k) and the layer scales by k/base.k */
+  var kk=approx?base.k:k,ks=approx?k/base.k:1,sk=approx?base.sc:sc;
+  gM.setAttribute("transform","translate("+tx+" "+ty+")"+(approx?" scale("+ks+")":""));
+  if(kk!==drawn.k||sk!==drawn.sc||layoutVer!==drawn.ver||sel!==drawn.sel){
+    if(layoutVer!==drawn.ver){var vis=new Set(visible);D.places.forEach(function(q){q.el.style.display=vis.has(q)?"":"none"})}
+    var ms=" scale("+sk.toFixed(3)+")",L=approx?base.val:layout(k,sc);
+    for(i=0;i<visible.length;i++){p=visible[i];var o=L[p.id];p.bx=o[0];p.by=o[1];
+      p.el.setAttribute("transform","translate("+o[0].toFixed(1)+" "+o[1].toFixed(1)+")"+ms)}
+    drawn={k:kk,sc:sk,ver:layoutVer,sel:sel};
+    if(S.sel&&BYID[S.sel])gM.appendChild(BYID[S.sel].el)}
+  for(i=0;i<visible.length;i++){p=visible[i];p.X=tx+ks*p.bx;p.Y=ty+ks*p.by}}
 /* ---------- spacing: a gentle push so no node is buried under another ----------
    Positions are relaxed in zoomed-canvas space (k*x, k*y), so panning never re-runs it and
    the result depends only on zoom, the visible set and the selection. Nodes may overlap by
    up to a fifth of their width (SPACE_R is 80% of the dot radius); deeper overlaps are eased
    apart, half the excess per pass.
    The selected node is pinned to its true coordinates; its neighbours make room. */
-var SPACE_R=5.6*.8,layoutKey="",layoutVal=null,layoutVer=0;
+var SPACE_R=5.6*.8,layoutKey="",layoutVal=null,layoutVer=0,base={};
 function layout(k,sc){var key=k+"|"+sc+"|"+layoutVer+"|"+(S.sel||"");
   if(key===layoutKey&&layoutVal)return layoutVal;
   var R=SPACE_R*sc,D2=2*R,n=visible.length,xs=new Float64Array(n),ys=new Float64Array(n),pin=new Uint8Array(n),i,j,it;
@@ -492,9 +517,9 @@ function layout(k,sc){var key=k+"|"+sc+"|"+layoutVer+"|"+(S.sel||"");
           xs[i]-=ux*ov*wi;ys[i]-=uy*ov*wi;xs[j]+=ux*ov*wj;ys[j]+=uy*ov*wj}}}
     if(worst<R*.02)break}
   var out={};for(i=0;i<n;i++)out[visible[i].id]=[xs[i],ys[i]];
-  layoutKey=key;layoutVal=out;return out}
+  layoutKey=key;layoutVal=out;base={k:k,sc:sc,val:out,ver:layoutVer,sel:S.sel||""};return out}
 var _vs=1;function viewScaleSafe(){return _vs}
-function measure(){var r=svg.getBoundingClientRect();if(r.width>0)_vs=Math.max(D.w/r.width,D.h/r.height);
+function measure(){forgetGeo();var r=svgRect();if(r.width>0)_vs=Math.max(D.w/r.width,D.h/r.height);
   if(typeof mq!=="undefined"&&mq.matches&&drawer.classList.contains("on"))sheetTo(+drawer.getAttribute("data-sheet")||SNAPS[0]);render()}
 window.addEventListener("resize",measure);
 
@@ -561,13 +586,13 @@ function openDrawer(crumb,nodes,prev,back,kind){if(prev)S.hist.push(prev);else i
    close), or tap it / press Enter to step through the sizes. The map re-centres on the
    selected node after every resize. */
 var SNAPS=[.5,.72,.92];S.sheetPlace=SNAPS[0];
-function sheetTo(fr){var px=Math.round(stage.clientHeight*fr);drawer.style.height=px+"px";stage.style.setProperty("--sheet",px+"px");drawer.setAttribute("data-sheet",fr.toFixed(2))}
+function sheetTo(fr){forgetGeo();var px=Math.round(stage.clientHeight*fr);drawer.style.height=px+"px";stage.style.setProperty("--sheet",px+"px");drawer.setAttribute("data-sheet",fr.toFixed(2))}
 function centerOn(p,k){k=k||S.k;var v=visibleBox();flyTo(k,v.cx-k*p.x,v.cy-k*p.y)}
 function setSheet(fr){sheetTo(fr);if(S.view&&S.view.t==="place")S.sheetPlace=fr;if(S.sel&&BYID[S.sel])centerOn(BYID[S.sel])}
 var grab=$("dgrab"),gd=null,dragged=false;
 grab.addEventListener("pointerdown",function(ev){gd={y:ev.clientY,h:drawer.offsetHeight,moved:false};dragged=false;try{grab.setPointerCapture(ev.pointerId)}catch(e){}});
 grab.addEventListener("pointermove",function(ev){if(!gd)return;var dy=ev.clientY-gd.y;if(!gd.moved&&Math.abs(dy)<5)return;gd.moved=true;
-  var H=stage.clientHeight;var hpx=Math.round(Math.max(H*.1,Math.min(H*.94,gd.h-dy)));drawer.style.height=hpx+"px";stage.style.setProperty("--sheet",hpx+"px")});
+  var H=stage.clientHeight;var hpx=Math.round(Math.max(H*.1,Math.min(H*.94,gd.h-dy)));drawer.style.height=hpx+"px";forgetGeo();stage.style.setProperty("--sheet",hpx+"px")});
 function grabEnd(ev){if(!gd)return;var g=gd;gd=null;if(!g.moved)return;dragged=true;
   var fr=drawer.offsetHeight/stage.clientHeight;if(fr<.25){closeDrawer();return}
   setSheet(SNAPS.reduce(function(a,s){return Math.abs(s-fr)<Math.abs(a-fr)?s:a},SNAPS[0]))}
@@ -743,7 +768,7 @@ themeBtn.addEventListener("click",function(){setTheme(document.documentElement.g
 var mq=window.matchMedia("(max-width:767px)"),listBtn=$("listBtn");
 function listShown(){return mq.matches?document.body.classList.contains("listopen"):!document.body.classList.contains("sidehidden")}
 function syncListBtn(){listBtn.setAttribute("aria-expanded",String(listShown()));listBtn.setAttribute("aria-pressed",String(mq.matches&&listShown()))}
-function toggleList(on){if(mq.matches){document.body.classList.toggle("listopen",on);if(on)setTimeout(function(){qEl.focus({preventScroll:true})},50)}
+function toggleList(on){forgetGeo();if(mq.matches){document.body.classList.toggle("listopen",on);if(on)setTimeout(function(){qEl.focus({preventScroll:true})},50)}
   else{document.body.classList.toggle("sidehidden",!on);requestAnimationFrame(measure)}syncListBtn()}
 function closeListMobile(){if(mq.matches&&document.body.classList.contains("listopen"))toggleList(false)}
 listBtn.addEventListener("click",function(){toggleList(!listShown())});
@@ -761,7 +786,7 @@ if(raf){cancelAnimationFrame(raf);raf=null}draw();document.documentElement.setAt
 (function(){var m=/^#(place|county|overview)(?:\.([A-Za-z0-9._~-]+))?$/.exec(location.hash||"");if(!m)return;var v=m[2]||"";
   if(m[1]==="place"&&BYID[v])openPlace(v,{fly:true});else if(m[1]==="county"&&CBY[v])showCounty(v,false);else if(m[1]==="overview")showOverview()})();
 window.__map={S:S,D:D,visible:function(){return visible},openPlace:openPlace,showCounty:showCounty,
-  idle:function(){return !anim&&!raf}};  /* tests wait on idle() so they never measure mid-animation */
+  idle:function(){return !anim&&!raf&&!S.zooming}};  /* tests wait on idle() so they never measure mid-animation */
 })();</script>
 </body>
 </html>
